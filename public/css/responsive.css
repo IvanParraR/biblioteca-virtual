@@ -9,6 +9,13 @@
 /* iOS agranda el texto al girar el teléfono; así se mantiene igual. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
+/* Paginador: con cientos de libros hay decenas de páginas. Aunque ahora se
+   muestran pocas (1 … 4 5 6 … 55), si alguna vez no caben pasan a otra línea
+   en vez de salirse de la pantalla por encima del menú. Los "…" no llevan
+   borde: no son botones. */
+.pagination { flex-wrap: wrap; max-width: 100%; }
+.pagination .page-gap { border-color: transparent; min-width: 22px; color: var(--ink-400); }
+
 /* Un título o un ISBN larguísimo no debe ensanchar la página. */
 body { overflow-wrap: break-word; }
 
@@ -110,5 +117,15 @@ input, select, textarea { min-width: 0; max-width: 100%; }
   .os-layout { grid-template-columns: minmax(0, 1fr) !important; }
   .os-results { order: 1; }
   .os-filters { order: 2; position: static !important; }
+}
+
+/* Paginador en celulares angostos: el caso más ancho (‹ 1 … 29 30 31 … 55 ›)
+   son 9 elementos; con botones de 36 px + espacios no caben en 320 px.
+   Con 30 px y menos espacio sí (≈ 266 px). Si aun así no cupiera, pasa a una
+   segunda línea (flex-wrap) en vez de salirse de la pantalla. */
+@media (max-width: 420px) {
+  .pagination { gap: 3px; }
+  .pagination a, .pagination span { min-width: 30px; height: 34px; font-size: 0.8rem; }
+  .pagination .page-gap { min-width: 16px; }
 }
 

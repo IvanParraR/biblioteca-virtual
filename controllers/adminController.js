@@ -7,6 +7,7 @@ const Category = require('../models/Category');
 const ActivityLog = require('../models/ActivityLog');
 const Loan = require('../models/Loan');
 const Waitlist = require('../models/Waitlist');
+const { splitDeletable, singleBlockedMessage, bulkMessage } = require('../utils/deleteBlockers');
 const { sendWaitlistTurnNotification } = require('../utils/loanNotifications');
 
 const SCHOOL_NAME = () => Settings.get().school_name;
@@ -262,6 +263,11 @@ exports.updateBook = async (req, res) => {
 exports.deleteBook = async (req, res) => {
   try {
     const book = await Book.findById(req.params.id);
+    const blocker = (await Book.blockers([req.params.id])).get(Number(req.params.id));
+    if (blocker) {
+      req.flash('error', singleBlockedMessage(book ? book.title : 'El libro', blocker));
+      return res.redirect('/admin/books');
+    }
     await Book.delete(req.params.id);
     await ActivityLog.log({
       adminId: req.session.admin.id,
@@ -287,7 +293,11 @@ exports.deleteBook = async (req, res) => {
     req.flash('success', `"${book ? book.title : 'El libro'}" se eliminó del catálogo digital.`);
   } catch (err) {
     console.error(err);
-    req.flash('error', 'No se pudo eliminar el libro.');
+    // 1451 = la base de datos lo impidió por una llave foránea (llegó un
+    // préstamo justo en ese momento).
+    req.flash('error', err && err.errno === 1451
+      ? 'No se puede eliminar: el libro tiene préstamos o lista de espera registrados.'
+      : 'No se pudo eliminar el libro.');
   }
   res.redirect('/admin/books');
 };
@@ -371,19 +381,27 @@ exports.bulkDelete = async (req, res) => {
       return res.redirect('/admin/books');
     }
 
-    const books = await Book.findByIds(ids);
-    const affected = await Book.deleteMany(ids);
+    // Los libros con préstamos o lista de espera no se pueden borrar (la base
+    // de datos lo impide). Se borran los demás y se avisa cuáles quedaron.
+    const blockerMap = await Book.blockers(ids);
+    const { deletable, blocked } = splitDeletable(ids, blockerMap);
 
-    const titles = books.slice(0, 5).map((b) => b.title).join(', ');
-    await ActivityLog.log({
-      adminId: req.session.admin.id,
-      adminUsername: req.session.admin.username,
-      actionType: 'book_bulk_deleted',
-      entityLabel: `${affected} libro(s)`,
-      details: books.length > 5 ? `${titles}, y ${books.length - 5} más` : titles,
-    });
+    const books = (await Book.findByIds(ids)).filter((b) => deletable.includes(Number(b.id)));
+    const affected = await Book.deleteMany(deletable);
 
-    req.flash('success', `Se eliminaron ${affected} libro(s) del catálogo.`);
+    if (affected > 0) {
+      const titles = books.slice(0, 5).map((b) => b.title).join(', ');
+      await ActivityLog.log({
+        adminId: req.session.admin.id,
+        adminUsername: req.session.admin.username,
+        actionType: 'book_bulk_deleted',
+        entityLabel: `${affected} libro(s)`,
+        details: books.length > 5 ? `${titles}, y ${books.length - 5} más` : titles,
+      });
+    }
+
+    const msg = bulkMessage(affected, blocked);
+    req.flash(msg.type, msg.text);
   } catch (err) {
     console.error(err);
     req.flash('error', 'No se pudieron eliminar los libros seleccionados.');

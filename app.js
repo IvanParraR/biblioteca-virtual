@@ -29,6 +29,8 @@ const {
 } = require('./middleware/security');
 const { errorHandler } = require('./middleware/errorHandler');
 const requestContext = require('./utils/requestContext');
+const { pageWindow } = require('./utils/pagination');
+const { coverColor } = require('./utils/defaultCover');
 const { createSessionStore } = require('./config/sessionStore');
 const { runMigrations } = require('./utils/migrationRunner');
 const { ensureInitialAdmin } = require('./utils/bootstrapAdmin');
@@ -63,6 +65,10 @@ app.get('/health', (req, res) => {
 // ---------- Configuración de vistas ----------
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+// Paginador compacto disponible en todas las vistas (utils/pagination.js).
+app.locals.pageWindow = pageWindow;
+// Color de la portada por defecto de un libro sin imagen (utils/defaultCover.js).
+app.locals.coverColor = coverColor;
 
 // ---------- Middleware de gestión de datos ----------
 app.use(express.urlencoded({ extended: true }));

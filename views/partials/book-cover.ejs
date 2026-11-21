@@ -1,0 +1,19 @@
+<%#
+  Portada de un libro. Si tiene imagen, la muestra; si no, dibuja una portada
+  por defecto con el título y el autor (ver utils/defaultCover.js).
+  Parámetros: b (el libro) y variant: 'card' (por defecto), 'detail' o 'thumb'.
+%>
+<% const v = (typeof variant !== 'undefined' && variant) ? variant : 'card'; %>
+<% if (b.cover_url) { %>
+  <img src="<%= b.cover_url %>" alt="<%= v === 'thumb' ? '' : 'Portada de ' + b.title %>"<% if (v === 'card') { %> loading="lazy"<% } %>>
+<% } else if (v === 'thumb') { %>
+  <div class="cover-default cover-c<%= coverColor(b) %> cover-thumb" aria-hidden="true">
+    <svg class="cover-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+  </div>
+<% } else { %>
+  <div class="cover-default cover-c<%= coverColor(b) %> cover-<%= v %>" role="img" aria-label="Portada de <%= b.title %>">
+    <svg class="cover-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+    <span class="cover-title"><%= b.title %></span>
+    <span class="cover-author"><%= b.author %></span>
+  </div>
+<% } %>

@@ -12,11 +12,7 @@
 
     <div class="book-detail">
       <div class="book-detail-cover">
-        <% if (book.cover_url) { %>
-          <img src="<%= book.cover_url %>" alt="Portada de <%= book.title %>">
-        <% } else { %>
-          <div class="skeleton" style="width:100%; aspect-ratio: 3/4.4;"></div>
-        <% } %>
+        <%- include('../partials/book-cover', { b: book, variant: 'detail' }) %>
       </div>
 
       <div>

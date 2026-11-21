@@ -104,11 +104,14 @@
 
     <% if (activeView === 'history' && totalPages > 1) { %>
       <nav class="pagination" aria-label="Paginación">
-        <% for (let p = 1; p <= totalPages; p++) { %>
+        <% if (currentPage > 1) { %><a href="/admin/loans?<%= new URLSearchParams({ view: 'history', q, page: currentPage - 1 }).toString() %>" aria-label="Página anterior">‹</a><% } %>
+        <% for (const p of pageWindow(currentPage, totalPages)) { %>
+          <% if (p === '…') { %><span class="page-gap" aria-hidden="true">…</span><% continue; } %>
           <% const qs = new URLSearchParams({ view: 'history', q, page: p }).toString(); %>
           <% if (p === currentPage) { %><span class="current"><%= p %></span>
           <% } else { %><a href="/admin/loans?<%= qs %>"><%= p %></a><% } %>
         <% } %>
+        <% if (currentPage < totalPages) { %><a href="/admin/loans?<%= new URLSearchParams({ view: 'history', q, page: currentPage + 1 }).toString() %>" aria-label="Página siguiente">›</a><% } %>
       </nav>
     <% } %>
   <% } else { %>

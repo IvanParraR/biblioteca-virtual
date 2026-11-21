@@ -71,7 +71,7 @@
           <label>Portada actual</label>
           <div style="display:flex; align-items:center; gap:16px;">
             <div class="table-cover" style="width:60px; height:84px;">
-              <% if (book.cover_url) { %><img src="<%= book.cover_url %>" alt=""><% } %>
+              <%- include('../partials/book-cover', { b: book, variant: 'thumb' }) %>
             </div>
             <div style="flex:1;">
               <input type="file" id="cover" name="cover" accept="image/*">

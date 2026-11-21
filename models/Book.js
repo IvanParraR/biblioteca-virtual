@@ -18,6 +18,7 @@
 // ============================================================
 const { pool } = require('../config/db');
 const { buildLoanableSearch } = require('../utils/loanableSearch');
+const { toBlockerMap } = require('../utils/deleteBlockers');
 
 const STATUS_LABELS = {
   disponible: 'Disponible',
@@ -216,6 +217,33 @@ const Book = {
 
   async delete(id) {
     await pool.query('DELETE FROM books WHERE id = ?', [id]);
+  },
+
+  // De los libros indicados, cuáles NO se pueden eliminar porque tienen
+  // préstamos (incluso devueltos) o lista de espera. Devuelve un Map
+  // id → { title, loans, waitlist } solo con los bloqueados.
+  async blockers(ids) {
+    if (!ids || ids.length === 0) return new Map();
+    const count = async (table) => {
+      try {
+        const [rows] = await pool.query(
+          `SELECT book_id, COUNT(*) AS n FROM ${table} WHERE book_id IN (?) GROUP BY book_id`,
+          [ids]
+        );
+        return new Map(rows.map((r) => [Number(r.book_id), Number(r.n)]));
+      } catch (err) {
+        if (err && err.errno === 1146) return new Map(); // la tabla aún no existe: nada la bloquea
+        throw err;
+      }
+    };
+    const [loans, waitlist] = await Promise.all([count('loans'), count('loan_waitlist')]);
+    const [books] = await pool.query('SELECT id, title FROM books WHERE id IN (?)', [ids]);
+    return toBlockerMap(books.map((b) => ({
+      id: b.id,
+      title: b.title,
+      loans_count: loans.get(Number(b.id)) || 0,
+      waitlist_count: waitlist.get(Number(b.id)) || 0,
+    })));
   },
 
   // Elimina varios libros de una sola vez (selección múltiple en la

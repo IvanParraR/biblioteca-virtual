@@ -1,0 +1,81 @@
+/* ============================================================
+   PORTADA POR DEFECTO (libros sin imagen)
+   Se carga después de style.css. El color lo da la clase cover-c0…c7
+   (ver utils/defaultCover.js); con texto blanco todos superan 5,8:1.
+   ============================================================ */
+
+.cover-c0 { --c1: #2F5D50; --c2: #1F3F36; }
+.cover-c1 { --c1: #7A3E2B; --c2: #55291C; }
+.cover-c2 { --c1: #3B4A6B; --c2: #28334B; }
+.cover-c3 { --c1: #6B4C7A; --c2: #48324F; }
+.cover-c4 { --c1: #8A5A1F; --c2: #5F3D12; }
+.cover-c5 { --c1: #2D6A6A; --c2: #1D4848; }
+.cover-c6 { --c1: #7A2E3A; --c2: #511E27; }
+.cover-c7 { --c1: #4F5B3A; --c2: #353E26; }
+
+.cover-default {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14% 11% 12%;
+  color: #fff;
+  text-align: center;
+  background: linear-gradient(160deg, var(--c1), var(--c2));
+  overflow: hidden;
+}
+/* Marco fino interior, como el de una tapa de libro */
+.cover-default::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  border-radius: 5px;
+  pointer-events: none;
+}
+
+.cover-icon { width: 24%; min-width: 22px; flex-shrink: 0; opacity: 0.85; }
+
+.cover-title {
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  align-self: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(0.82rem, 0.4rem + 2vw, 1.08rem);
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+  /* centrado vertical del título entre el icono y el autor */
+  margin: auto 0;
+}
+
+.cover-author {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  opacity: 0.9;
+  overflow-wrap: anywhere;
+}
+
+/* Portada grande de la página del libro */
+.book-detail-cover .cover-default { height: auto; aspect-ratio: 3 / 4.4; padding: 14% 12% 12%; }
+.book-detail-cover .cover-title { font-size: clamp(1.15rem, 0.6rem + 2.4vw, 1.7rem); -webkit-line-clamp: 6; }
+.book-detail-cover .cover-author { font-size: 0.95rem; }
+
+/* Miniatura (tablas y paneles del administrador): solo color e icono */
+.cover-thumb { padding: 6px; justify-content: center; }
+.cover-thumb::before { inset: 3px; border-width: 1px; border-radius: 3px; }
+.cover-thumb .cover-icon { width: 62%; min-width: 0; opacity: 0.9; }
+.cover-thumb .cover-title, .cover-thumb .cover-author { display: none; }

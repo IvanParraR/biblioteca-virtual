@@ -81,7 +81,7 @@
           <% stats.recent.forEach(b => { %>
             <a href="/admin/books/<%= b.id %>/edit" style="display:flex; gap:12px; align-items:center;">
               <div class="table-cover">
-                <% if (b.cover_url) { %><img src="<%= b.cover_url %>" alt=""><% } %>
+                <%- include('../partials/book-cover', { b: b, variant: 'thumb' }) %>
               </div>
               <div style="min-width:0;">
                 <div style="font-weight:600; font-size:0.88rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><%= b.title %></div>

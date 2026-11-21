@@ -81,7 +81,7 @@
             <tr>
               <td data-label="Seleccionar"><input type="checkbox" class="row-checkbox" value="<%= b.id %>"></td>
               <td data-label="Portada">
-                <div class="table-cover"><% if (b.cover_url) { %><img src="<%= b.cover_url %>" alt=""><% } %></div>
+                <div class="table-cover"><%- include('../partials/book-cover', { b: b, variant: 'thumb' }) %></div>
               </td>
               <td data-label="Título" class="table-title-cell"><%= b.title %></td>
               <td data-label="Autor"><%= b.author %></td>
@@ -122,11 +122,14 @@
 
     <% if (totalPages > 1) { %>
       <nav class="pagination" aria-label="Paginación">
-        <% for (let p = 1; p <= totalPages; p++) { %>
+        <% if (currentPage > 1) { %><a href="/admin/books?<%= new URLSearchParams({...filters, page: currentPage - 1}).toString() %>" aria-label="Página anterior">‹</a><% } %>
+        <% for (const p of pageWindow(currentPage, totalPages)) { %>
+          <% if (p === '…') { %><span class="page-gap" aria-hidden="true">…</span><% continue; } %>
           <% const qs = new URLSearchParams({...filters, page: p}).toString(); %>
           <% if (p === currentPage) { %><span class="current"><%= p %></span>
           <% } else { %><a href="/admin/books?<%= qs %>"><%= p %></a><% } %>
         <% } %>
+        <% if (currentPage < totalPages) { %><a href="/admin/books?<%= new URLSearchParams({...filters, page: currentPage + 1}).toString() %>" aria-label="Página siguiente">›</a><% } %>
       </nav>
     <% } %>
   <% } else { %>
