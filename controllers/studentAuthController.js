@@ -10,7 +10,9 @@ const { isGradeValid, GRADES } = require('../utils/validators');
 const { lockoutKeys } = require('../utils/lockoutKeys');
 const { clientIp } = require('../utils/requestContext');
 const ActivityLog = require('../models/ActivityLog');
+const { PRIVACY_VERSION, consentGiven } = require('../utils/privacy');
 const { logAnonymousAccess, logStudent } = require('../utils/auditLog');
+const { regenerateSession } = require('../utils/sessionRegenerate');
 
 const SCHOOL_NAME = () => Settings.get().school_name;
 
@@ -31,6 +33,10 @@ exports.register = async (req, res) => {
   try {
     if (!full_name || !full_name.trim() || !email || !password) {
       req.flash('error', 'El nombre, el correo y la contraseña son obligatorios.');
+      return res.redirect('/registro');
+    }
+    if (!consentGiven(req.body)) {
+      req.flash('error', 'Para crear tu cuenta debes aceptar el aviso de privacidad.');
       return res.redirect('/registro');
     }
     if (!isPasswordValid(password)) {
@@ -60,6 +66,7 @@ exports.register = async (req, res) => {
       grade: grade ? grade.trim() : null,
       email: cleanEmail,
       password,
+      privacyVersion: PRIVACY_VERSION,
     });
 
     await ActivityLog.log({
@@ -161,6 +168,8 @@ exports.login = async (req, res) => {
 
     await LoginLockout.recordSuccessAll(keys);
 
+    // Sesión nueva (ver utils/sessionRegenerate.js): se descarta la anterior.
+    await regenerateSession(req);
     req.session.student = {
       id: student.id,
       full_name: student.full_name,

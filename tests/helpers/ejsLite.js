@@ -22,10 +22,14 @@ function compile(tpl) {
   return new Function('__esc', 'ctx', `with (ctx) { ${code} }`); // lanza si hay un error de sintaxis
 }
 
-function renderFile(file, ctx = {}) {
+// opts.stubIncludes: los include("...") devuelven '' (para probar una página
+// completa sin renderizar su menú, su pie de página, etc.).
+function renderFile(file, ctx = {}, opts = {}) {
   const full = file.endsWith('.ejs') ? file : `${file}.ejs`;
   const fn = compile(fs.readFileSync(full, 'utf8'));
-  const include = (rel, data = {}) => renderFile(path.resolve(path.dirname(full), rel), { ...ctx, ...data });
+  const include = opts.stubIncludes
+    ? () => ''
+    : (rel, data = {}) => renderFile(path.resolve(path.dirname(full), rel), { ...ctx, ...data }, opts);
   return fn(esc, { ...ctx, include });
 }
 

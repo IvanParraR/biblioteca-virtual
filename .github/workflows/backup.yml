@@ -1,0 +1,62 @@
+name: Respaldo de la base de datos
+
+# Cada domingo (y cuando se pida a mano) hace una copia completa de la base de
+# datos, la comprime, la CIFRA y la guarda 30 días como artefacto del repositorio.
+# Contiene datos personales de estudiantes: el repositorio debe ser PRIVADO.
+#
+# Necesita dos secretos (Settings → Secrets and variables → Actions):
+#   BACKUP_MYSQL_URL   la URL pública de MySQL de Railway (variable MYSQL_PUBLIC_URL)
+#   BACKUP_PASSPHRASE  una frase larga y secreta para cifrar. Guárdenla aparte: sin ella
+#                      el respaldo no se puede abrir.
+# No incluye las portadas del Volume (/app/public/uploads).
+on:
+  schedule:
+    - cron: "0 7 * * 0"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Instalar herramientas
+        run: sudo apt-get update && sudo apt-get install -y mysql-client gnupg
+
+      - name: Copiar y cifrar la base de datos
+        env:
+          MYSQL_URL: ${{ secrets.BACKUP_MYSQL_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$MYSQL_URL" || { echo "Falta el secreto BACKUP_MYSQL_URL"; exit 1; }
+          test -n "$PASSPHRASE" || { echo "Falta el secreto BACKUP_PASSPHRASE"; exit 1; }
+
+          # mysql://usuario:clave@host:puerto/base  →  variables (la clave no va en la línea de comandos)
+          eval "$(python3 - <<'PY'
+          import os, shlex
+          from urllib.parse import urlparse, unquote
+          u = urlparse(os.environ["MYSQL_URL"])
+          datos = {"DB_HOST": u.hostname, "DB_PORT": u.port or 3306, "DB_USER": unquote(u.username or ""),
+                   "DB_NAME": u.path.lstrip("/"), "MYSQL_PWD": unquote(u.password or "")}
+          for k, v in datos.items():
+              print(f"export {k}={shlex.quote(str(v))}")
+          PY
+          )"
+
+          ARCHIVO="respaldo-$(date +%F).sql.gz.gpg"
+          mysqldump --single-transaction --routines --no-tablespaces \
+            -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" \
+            | gzip \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$PASSPHRASE" -o "$ARCHIVO"
+
+          # Comprobación: se descifra y se confirma que mysqldump terminó (si no, el archivo está incompleto).
+          gpg --batch --quiet --decrypt --passphrase "$PASSPHRASE" "$ARCHIVO" | gunzip | tail -n 3 | grep -q "Dump completed"
+          ls -l "$ARCHIVO"
+          echo "ARCHIVO=$ARCHIVO" >> "$GITHUB_ENV"
+
+      - name: Guardar el respaldo (30 días)
+        uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-base-de-datos
+          path: ${{ env.ARCHIVO }}
+          retention-days: 30
+          if-no-files-found: error

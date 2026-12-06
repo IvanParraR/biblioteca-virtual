@@ -142,3 +142,29 @@ poco. Se puede repartir entre los tres y poner una alerta de gasto desde
    recarguen: la sesión debe seguir abierta.
 7. **Pruebas.** En GitHub, el workflow de CI corre `npm test` en cada
    push; no necesita base de datos. Para correrlas en local: `npm test`.
+
+## 9. Respaldos y monitoreo (paso a paso)
+
+**Respaldo de la base de datos (GitHub Actions)**
+1. En GitHub: *Settings → Secrets and variables → Actions → New repository secret*. Creen:
+   - `BACKUP_MYSQL_URL` = la variable `MYSQL_PUBLIC_URL` del servicio de MySQL en Railway.
+   - `BACKUP_PASSPHRASE` = una frase larga y secreta. **Guárdenla fuera de GitHub** (gestor de contraseñas): sin ella no se puede abrir ningún respaldo.
+2. Confirmen que el repositorio es **privado** (el respaldo tiene datos personales de estudiantes).
+3. *Actions → Respaldo de la base de datos → Run workflow*. Debe terminar en verde y dejar un artefacto `respaldo-base-de-datos`.
+4. **Prueben restaurarlo una vez** en una base local de prueba, no en producción:
+   ```powershell
+   gpg --decrypt respaldo-AAAA-MM-DD.sql.gz.gpg | gunzip > respaldo.sql
+   cmd /c "mysql -u root -p biblioteca_prueba < respaldo.sql"
+   ```
+5. Desde ahí corre solo cada domingo. Este respaldo necesita que el **proxy TCP público** de MySQL esté activo: si lo apagan, el workflow fallará.
+
+**Las portadas (Volume)** no van en ese respaldo. Revisen en Railway si su plan ofrece respaldos de volúmenes; si no, conserven una copia de la carpeta de portadas de vez en cuando.
+
+**Monitoreo**
+1. Creen una cuenta gratuita en UptimeRobot (o similar).
+2. *Add New Monitor* → tipo HTTP(s), URL `https://SU-DOMINIO/health`, intervalo de 5 minutos, y su correo como contacto de alerta.
+
+**Dependencias:** con `.github/dependabot.yml` en el repositorio, GitHub abre solo los pull requests de actualización. Activen también *Settings → Code security → Dependabot alerts*.
+
+**Antes de abrir el registro a estudiantes:** revisen el aviso de privacidad (`/privacidad`) con el colegio; es un borrador (README, sección 19).
+

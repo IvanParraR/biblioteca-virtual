@@ -14,6 +14,7 @@
 // ============================================================
 const bcrypt = require('bcryptjs');
 const { pool } = require('../config/db');
+const { escapeLike } = require('../utils/loanableSearch');
 const EmailConfirmation = require('./EmailConfirmation');
 const { generateSecurePassword } = require('../utils/passwordPolicy');
 // La generación de contraseñas temporales vive en utils/passwordPolicy.js
@@ -52,7 +53,7 @@ const Student = {
   // Lista completa para el <select> del formulario de nuevo
   // préstamo (lado admin). Nunca incluye password_hash.
   async all() {
-    const [rows] = await pool.query(`SELECT ${PUBLIC_FIELDS} FROM students ORDER BY full_name ASC`);
+    const [rows] = await pool.query(`SELECT ${PUBLIC_FIELDS} FROM students WHERE deleted_at IS NULL ORDER BY full_name ASC`);
     return rows;
   },
 
@@ -66,7 +67,7 @@ const Student = {
     const [rows] = await pool.query(
       `SELECT ${PUBLIC_FIELDS}, (student_code LIKE ?) AS code_starts_match
        FROM students
-       WHERE full_name LIKE ? OR student_code LIKE ?
+       WHERE deleted_at IS NULL AND (full_name LIKE ? OR student_code LIKE ?)
        ORDER BY code_starts_match DESC, full_name ASC
        LIMIT ?`,
       [codeStartsWith, like, like, limit]
@@ -92,7 +93,7 @@ const Student = {
   // YA tiene cuenta, se rechaza (debe iniciar sesión o recuperar su
   // contraseña, no registrarse de nuevo). Si no hay código o no
   // coincide con nadie, crea una fila nueva.
-  async claimOrRegister({ fullName, studentCode, grade, email, password }) {
+  async claimOrRegister({ fullName, studentCode, grade, email, password, privacyVersion }) {
     const password_hash = await bcrypt.hash(password, 10);
     const confirmationToken = EmailConfirmation.generateToken();
 
@@ -115,18 +116,18 @@ const Student = {
         `UPDATE students SET
            full_name = ?, grade = COALESCE(?, grade), email = ?, password_hash = ?,
            confirmation_token = ?, confirmation_expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR),
-           email_confirmed_at = NULL
+           email_confirmed_at = NULL, privacy_accepted_at = NOW(), privacy_version = ?
          WHERE id = ?`,
-        [fullName || existing.full_name, grade || null, email, password_hash, confirmationToken, EmailConfirmation.TOKEN_TTL_HOURS, existing.id]
+        [fullName || existing.full_name, grade || null, email, password_hash, confirmationToken, EmailConfirmation.TOKEN_TTL_HOURS, privacyVersion || null, existing.id]
       );
       return { id: existing.id, confirmationToken, claimed: true };
     }
 
     const [result] = await pool.query(
       `INSERT INTO students
-        (full_name, student_code, grade, email, password_hash, confirmation_token, confirmation_expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))`,
-      [fullName, studentCode || null, grade || null, email, password_hash, confirmationToken, EmailConfirmation.TOKEN_TTL_HOURS]
+        (full_name, student_code, grade, email, password_hash, confirmation_token, confirmation_expires_at, privacy_accepted_at, privacy_version)
+       VALUES (?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR), NOW(), ?)`,
+      [fullName, studentCode || null, grade || null, email, password_hash, confirmationToken, EmailConfirmation.TOKEN_TTL_HOURS, privacyVersion || null]
     );
     return { id: result.insertId, confirmationToken, claimed: false };
   },
@@ -137,6 +138,91 @@ const Student = {
 
   async deleteExpiredPending() {
     return EmailConfirmation.deleteExpiredPending('students');
+  },
+
+  // Eliminación de la cuenta por el propio estudiante.
+  //  - Si tiene préstamos SIN devolver, no se puede (ACTIVE_LOANS).
+  //  - Se borran sus referencias guardadas, su lista de espera y sus bloqueos
+  //    de login, y se limpian su nombre y correo del historial de actividad.
+  //  - Si nunca tuvo préstamos, la fila se borra. Si los tuvo, se ANONIMIZA
+  //    (nombre "Cuenta eliminada", sin correo, código, teléfono ni
+  //    contraseña): las llaves foráneas impiden borrarla y los préstamos
+  //    pasados deben quedar en el historial de la biblioteca.
+  // Todo en una transacción: o se hace completo, o no se hace nada.
+  async deleteAccount(id) {
+    const conn = await pool.getConnection();
+    const ignoreMissingTable = async (promise) => {
+      try { await promise; } catch (err) { if (!(err && err.errno === 1146)) throw err; }
+    };
+    try {
+      await conn.beginTransaction();
+      const [[student]] = await conn.query('SELECT id, full_name, email FROM students WHERE id = ? FOR UPDATE', [id]);
+      if (!student) {
+        const err = new Error('La cuenta no existe.');
+        err.code = 'NOT_FOUND';
+        throw err;
+      }
+      const [[{ active }]] = await conn.query('SELECT COUNT(*) AS active FROM loans WHERE student_id = ? AND returned_at IS NULL', [id]);
+      if (active > 0) {
+        const err = new Error('Tiene préstamos sin devolver.');
+        err.code = 'ACTIVE_LOANS';
+        err.count = active;
+        throw err;
+      }
+
+      await ignoreMissingTable(conn.query('DELETE FROM saved_references WHERE student_id = ?', [id]));
+      await ignoreMissingTable(conn.query('DELETE FROM loan_waitlist WHERE student_id = ?', [id]));
+      if (student.email) {
+        await ignoreMissingTable(conn.query(
+          'DELETE FROM login_lockouts WHERE identifier = ? OR identifier LIKE ?',
+          [`studentlogin:${student.email}`, `studentlogin:${escapeLike(student.email)}|%`]
+        ));
+      }
+
+      // Historial de actividad: se conservan los eventos (qué pasó y cuándo),
+      // pero sin nombre, correo, IP ni navegador de la persona.
+      await conn.query(
+        `UPDATE activity_log
+            SET admin_username = '(cuenta eliminada)', entity_label = NULL, details = NULL,
+                ip_address = NULL, user_agent = NULL
+          WHERE actor_type = 'student' AND student_id = ?`,
+        [id]
+      );
+      await conn.query("UPDATE activity_log SET entity_label = NULL WHERE entity_type = 'student' AND entity_id = ?", [id]);
+      // Los registros de préstamos llevan el nombre en el texto: "libro" → nombre.
+      if (student.full_name && student.full_name.trim().length >= 3) {
+        await conn.query(
+          `UPDATE activity_log SET entity_label = REPLACE(entity_label, ?, '(cuenta eliminada)')
+            WHERE entity_type = 'loan' AND entity_label LIKE ?`,
+          [student.full_name, `%${escapeLike(student.full_name)}%`]
+        );
+      }
+
+      const [[{ loans }]] = await conn.query('SELECT COUNT(*) AS loans FROM loans WHERE student_id = ?', [id]);
+      let mode;
+      if (loans === 0) {
+        await conn.query('DELETE FROM students WHERE id = ?', [id]);
+        mode = 'deleted';
+      } else {
+        await conn.query(
+          `UPDATE students SET
+             full_name = 'Cuenta eliminada', student_code = NULL, grade = NULL, email = NULL,
+             password_hash = NULL, must_change_password = 0, phone = NULL, photo_url = NULL,
+             status = 'inactive', notify_due_reminder = 0, email_confirmed_at = NULL,
+             confirmation_token = NULL, confirmation_expires_at = NULL, deleted_at = NOW()
+           WHERE id = ?`,
+          [id]
+        );
+        mode = 'anonymized';
+      }
+      await conn.commit();
+      return { mode };
+    } catch (err) {
+      try { await conn.rollback(); } catch (rollbackErr) { /* la conexión ya estaba cerrada */ }
+      throw err;
+    } finally {
+      conn.release();
+    }
   },
 
   async verifyPassword(student, plainPassword) {

@@ -11,6 +11,8 @@ router.get('/', studentAccountController.dashboard);
 router.get('/prestamos', requireModule('prestamos'), studentAccountController.loans);
 router.get('/editar', studentAccountController.showEdit);
 router.post('/editar', studentAccountController.updateProfile);
+router.get('/eliminar', studentAccountController.showDelete);
+router.post('/eliminar', studentAccountController.deleteAccount);
 router.get('/contrasena', studentAccountController.showChangePassword);
 router.post('/contrasena', studentAccountController.changePassword);
 router.get('/espera', requireModule('prestamos'), studentAccountController.myWaitlist);

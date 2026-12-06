@@ -21,7 +21,9 @@ Aplicación completa (Node.js + Express + MySQL) para la consulta y gestión del
 16. Módulos
 17. Seguridad en producción
 18. Pruebas automáticas
-19. Próximos pasos sugeridos
+19. Privacidad de los estudiantes
+20. Respaldos, monitoreo y dependencias
+21. Próximos pasos sugeridos
 
 ---
 
@@ -80,7 +82,8 @@ Los cambios de esquema **nuevos** viven en `database/migrations/` (`001_...sql`,
 - Una migración ya aplicada no se edita: los cambios nuevos van en un archivo nuevo (si cambia su contenido, el log avisa).
 - Para agregar una: crea `database/migrations/NNN_descripcion.sql` con el número siguiente. Si una sentencia falla porque la columna, índice o tabla ya existe, se da por hecha y se continúa.
 - Para desactivarlas (por ejemplo, para correr el SQL a mano): variable `RUN_MIGRATIONS=false`.
-- **Los `migrate_*.sql` antiguos no los toca el ejecutor**: asume que la base ya los tiene. Una base **nueva** necesita `schema.sql` y los `migrate_*.sql` una sola vez (como en las secciones 4 a 16), y desde ahí el ejecutor se encarga de lo demás.
+- **Base nueva (sin la tabla `books`):** el ejecutor arma sola el esquema completo antes de las migraciones nuevas: `schema.sql` y todos los `migrate_*.sql` antiguos, en el orden de `BASELINE_FILES` (`utils/migrationRunner.js`), sin las sentencias `USE`/`CREATE DATABASE` (el nombre de la base lo da `DB_NAME`) y **sin libros ni categorías de ejemplo**. Para incluirlos, `SEED_SAMPLE_DATA=true`. Un `migrate_*.sql` nuevo debe agregarse a esa lista (una prueba avisa si falta).
+- **Base existente (ya tiene `books`):** el esquema base y los `migrate_*.sql` antiguos **no se vuelven a ejecutar nunca**; solo se aplican las migraciones nuevas pendientes.
 
 ---
 
@@ -432,6 +435,7 @@ Todo lo de esta sección funciona sin cambios en la base de datos.
 - **Cabeceras con `helmet`** (nosniff, anti-clickjacking, HSTS por HTTPS, etc.). El `Referrer-Policy` se fija en `strict-origin-when-cross-origin`: con el `no-referrer` por defecto de helmet el navegador omitiría `Origin` en los formularios y la protección anti-CSRF los rechazaría.
 - **CSP en modo solo reporte.** Las vistas usan scripts y estilos en línea, así que no se activa a ciegas. Para activarla: abre en el navegador las pantallas públicas y las de administración con la consola (F12) abierta; si no aparecen mensajes `[Report Only] Refused to...`, pon `CSP_ENFORCE=true` en Railway. Si aparece alguno, ajusta `helmetOptions()` en `middleware/security.js` antes de activarla.
 - **Cookie de sesión** `httpOnly`, `sameSite=lax` y `secure` automática bajo HTTPS.
+- **Sesión nueva al iniciar sesión** (administradores y estudiantes): se descarta el identificador anterior y se crea uno nuevo, contra la fijación de sesión (`utils/sessionRegenerate.js`).
 - **Sesiones en MySQL** (tabla `sessions`, migración 002, librería `express-mysql-session`): un reinicio o un deploy ya no cierra la sesión de todos. Las vencidas se limpian solas cada 15 minutos. Si MySQL está caído, el sitio no puede validar sesiones (antes seguía funcionando solo con memoria).
 - **Anti-CSRF por `Origin`/`Referer`.** Toda petición que modifica datos (POST/PUT/PATCH/DELETE) debe traer `Origin` o `Referer` del propio sitio; si no, responde 403 y deja en el log del servidor una línea que empieza por `[CSRF]` con la ruta, el origen y la IP. Los GET pasan siempre. Consecuencia: un `curl -X POST` a mano debe incluir `-H "Origin: https://tu-dominio"`.
 - **Límite de intentos por IP** (además del bloqueo por cuenta de la sección 10). Si se supera, se muestra un aviso y se pide esperar:
@@ -459,14 +463,42 @@ npm test
 
 Usa el ejecutor integrado de Node (`node:test`, sin dependencias nuevas) y **no necesita base de datos ni variables de entorno**: prueba funciones puras (política de contraseñas, validadores, citas APA, revisión de SVG, claves de bloqueo, contexto de petición, configuración del primer administrador) y, con objetos simulados, los middleware de seguridad y el **ejecutor de migraciones** (orden, omisión de lo ya aplicado, errores). También vigila que `schema.sql` no vuelva a traer un admin con contraseña conocida, que las migraciones estén numeradas sin saltos y sin `USE`/`DROP`, y que todo tipo de acción registrado en el historial esté definido. Los archivos están en `tests/*.test.js`.
 
-En GitHub, el workflow `.github/workflows/ci.yml` corre la revisión de sintaxis y las pruebas en cada `push` y pull request, sin servicios extra.
+En GitHub, el workflow `.github/workflows/ci.yml` tiene dos trabajos en cada `push` y pull request:
+
+- **`test`**: revisión de sintaxis y `npm test`, sin base de datos.
+- **`integration`**: con un **MySQL 8 real** (servicio de GitHub Actions). Vacía la base, deja que la propia aplicación arme el esquema completo, la arranca y recorre los flujos: `/health`, páginas públicas, anti-CSRF, bloqueo tras 5 intentos con IP en el historial, inicio de sesión con sesión renovada, cambio forzado de contraseña, **préstamo y devolución** (disponibilidad y historial), libro con historial que no se puede eliminar, y alta y baja de la cuenta de un estudiante (anonimización sin perder los préstamos). También prueba que una base ya existente se actualiza sin perder datos y que repetir el arranque no cambia nada.
+
+Esas pruebas (`tests/integration/`) se **omiten solas** si no existe `INTEGRATION_DB=1`, así que `npm test` sigue funcionando sin base de datos. Para correrlas en local, con una base vacía **que no uses para nada más** (la vacían):
+
+```powershell
+$env:INTEGRATION_DB="1"; $env:DB_HOST="localhost"; $env:DB_USER="root"; $env:DB_PASSWORD="tu-clave"; $env:DB_NAME="biblioteca_test"
+npm run test:integration
+```
 
 ---
 
-## 19. Próximos pasos sugeridos
+## 19. Privacidad de los estudiantes
 
-- Activar la CSP (`CSP_ENFORCE=true`) cuando la consola salga limpia (sección 17).
-- Pasar los `migrate_*.sql` antiguos a `database/migrations/` para que una base **nueva** se arme completa sin pasos manuales (hoy necesita `schema.sql` y los `migrate_*.sql` una vez, y esos archivos traen `USE biblioteca_virtual;` fijo).
-- Regenerar el identificador de sesión al iniciar sesión (`req.session.regenerate`) para cerrar la fijación de sesión.
-- Verificación en dos pasos (2FA) para cuentas con permiso de gestión.
-- Cuando se use una segunda instancia en Railway, pasar el límite por IP (hoy en memoria) a la base de datos.
+- **Consentimiento:** el registro (`/registro`) tiene una casilla obligatoria que enlaza al aviso de privacidad (`/privacidad`); el servidor la exige y guarda cuándo y con qué versión se aceptó (`students.privacy_accepted_at` y `privacy_version`). La versión vigente está en `utils/privacy.js`: súbela cuando cambies el texto del aviso.
+- **Aviso de privacidad** (`views/student/privacy.ejs`): es un **borrador**. Antes de abrir el registro, revísalo con el colegio y, si corresponde, con su asesoría legal. El contacto sale de *Información general*; el texto menciona la retención de 180 días (si cambias `LOG_RETENTION_DAYS`, actualízalo), el proveedor de correo (Brevo), la Ley 1581 de 2012 y la autorización para menores.
+- **Eliminar la propia cuenta** (*Mi cuenta → Editar perfil → Eliminar mi cuenta*): pide la contraseña y una confirmación, y no se permite con préstamos sin devolver. Borra las referencias guardadas, la lista de espera y los bloqueos de acceso, y limpia el nombre, el correo y la IP del historial de actividad. Si la persona **nunca tuvo préstamos**, se borra la fila; si los tuvo, se **anonimiza** (nombre "Cuenta eliminada", sin correo, código, teléfono ni contraseña) porque los préstamos pasados deben quedar en el historial de la biblioteca, pero sin ningún dato que la identifique. Queda registrado como *Eliminó su cuenta* sin datos personales.
+- **Para tener en cuenta:** los estudiantes registrados *antes* de este cambio no tienen consentimiento guardado (la columna queda vacía). Los archivos Excel/PDF que alguien exportó antes están fuera del sistema y no se pueden limpiar desde aquí.
+
+---
+
+## 20. Respaldos, monitoreo y dependencias
+
+- **Respaldo de la base de datos:** `.github/workflows/backup.yml` hace una copia completa cada domingo (y cuando se pida a mano), la comprime, la **cifra** (AES-256) y la guarda 30 días como artefacto. Necesita dos secretos en GitHub (*Settings → Secrets and variables → Actions*): `BACKUP_MYSQL_URL` (la URL pública de MySQL de Railway) y `BACKUP_PASSPHRASE` (una frase larga; guárdenla en otro lugar: sin ella el respaldo no se abre). Contiene datos de estudiantes: **el repositorio debe ser privado**. Para abrirlo: `gpg --decrypt respaldo.sql.gz.gpg | gunzip > respaldo.sql`.
+- **Límites del respaldo:** necesita que el proxy TCP público de MySQL esté activo mientras corre, y **no incluye las portadas** del Volume (`/app/public/uploads`). Ver `DEPLOY.md`, sección 9.
+- **Monitoreo:** un servicio gratuito (por ejemplo UptimeRobot) consultando `https://tu-dominio/health` cada 5 minutos, con aviso por correo.
+- **Dependencias:** `.github/dependabot.yml` abre cada semana un pull request con las actualizaciones menores y de parche (y avisos de seguridad). Cada uno pasa por el CI antes de unirse.
+- **CSP:** activar con `CSP_ENFORCE=true` cuando la consola del navegador salga limpia (sección 17).
+
+---
+
+## 21. Próximos pasos sugeridos
+
+- Pedir a los estudiantes que **ya tenían cuenta** que acepten el aviso de privacidad la próxima vez que inicien sesión.
+- **Verificación en dos pasos (2FA)** para los gestores (TOTP con aplicación de autenticación): requiere columnas nuevas en `admins`, un segundo paso en el login y códigos de recuperación.
+- Cuando se use más de una instancia en Railway, pasar el límite por IP (hoy en memoria) a la base de datos.
+- Probar de vez en cuando que un respaldo **se puede restaurar**.

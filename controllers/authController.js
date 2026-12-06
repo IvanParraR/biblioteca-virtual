@@ -7,6 +7,7 @@ const ActivityLog = require('../models/ActivityLog');
 const { lockoutKeys } = require('../utils/lockoutKeys');
 const { clientIp } = require('../utils/requestContext');
 const { logAnonymousAccess } = require('../utils/auditLog');
+const { regenerateSession } = require('../utils/sessionRegenerate');
 
 const SCHOOL_NAME = () => Settings.get().school_name;
 
@@ -64,6 +65,8 @@ exports.login = async (req, res) => {
 
     await LoginLockout.recordSuccessAll(keys);
 
+    // Sesión nueva (ver utils/sessionRegenerate.js): se descarta la anterior.
+    await regenerateSession(req);
     req.session.admin = {
       id: admin.id,
       username: admin.username,

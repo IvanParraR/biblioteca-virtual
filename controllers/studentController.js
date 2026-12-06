@@ -1,8 +1,19 @@
 const Settings = require('../models/Settings');
+const { PRIVACY_VERSION } = require('../utils/privacy');
 const Modules = require('../models/Modules');
 const Book = require('../models/Book');
 
 const SCHOOL_NAME = () => Settings.get().school_name;
+
+// Aviso de privacidad (público): se enlaza desde el registro y el pie de página.
+exports.privacy = (req, res) => {
+  res.render('student/privacy', {
+    pageTitle: 'Aviso de privacidad',
+    schoolName: SCHOOL_NAME(),
+    contact: Settings.get(),
+    privacyVersion: PRIVACY_VERSION,
+  });
+};
 
 exports.home = async (req, res) => {
   try {

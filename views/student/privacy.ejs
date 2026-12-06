@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<%- include('../partials/head') %>
+<body>
+  <%- include('../partials/nav-student') %>
+
+  <div class="container" style="padding:32px 20px 60px; max-width:780px;">
+    <h1 style="margin-bottom:4px;">Aviso de privacidad</h1>
+    <p class="field-hint" style="margin-bottom:24px;">Tratamiento de datos personales · Versión <%= privacyVersion %></p>
+
+    <h2>1. Quién es el responsable</h2>
+    <p><%= contact.library_name || 'Biblioteca Virtual' %> de <strong><%= contact.school_name %></strong>.
+      <% if (contact.email || contact.phone) { %>
+        Para cualquier consulta sobre tus datos puedes contactarnos:
+        <% if (contact.email) { %><a href="mailto:<%= contact.email %>"><%= contact.email %></a><% } %><% if (contact.email && contact.phone) { %> · <% } %><% if (contact.phone) { %><%= contact.phone %><% } %>.
+      <% } else { %>
+        Para cualquier consulta sobre tus datos, acércate a la biblioteca.
+      <% } %>
+    </p>
+
+    <h2>2. Qué datos recogemos</h2>
+    <ul>
+      <li>Tu nombre completo, tu código de estudiante (si lo indicas) y tu grado.</li>
+      <li>Tu correo electrónico y, si quieres, tu teléfono.</li>
+      <li>Tu contraseña, que se guarda cifrada: nadie, ni siquiera el personal de la biblioteca, puede verla.</li>
+      <li>Tu historial de préstamos y devoluciones, tu lista de espera y las referencias que guardas.</li>
+      <li>Datos técnicos de seguridad: la dirección IP y el navegador desde los que inicias sesión o realizas acciones.</li>
+    </ul>
+
+    <h2>3. Para qué los usamos</h2>
+    <ul>
+      <li>Crear y mantener tu cuenta, y registrar tus préstamos y devoluciones.</li>
+      <li>Enviarte avisos por correo: confirmación de tu cuenta, comprobantes de préstamo, recordatorios de vencimiento y aviso cuando te toque un libro en la lista de espera.</li>
+      <li>Proteger la biblioteca y tu cuenta: detectar accesos indebidos.</li>
+    </ul>
+    <p>No vendemos tus datos ni los usamos para publicidad.</p>
+
+    <h2>4. Con quién los compartimos</h2>
+    <p>Solo con el personal de la biblioteca y con el servicio que envía los correos de la biblioteca (Brevo), únicamente para entregar esos mensajes.</p>
+
+    <h2>5. Cuánto tiempo los conservamos</h2>
+    <ul>
+      <li>Los datos de tu cuenta, mientras la mantengas.</li>
+      <li>La IP, el navegador y los registros de inicio de sesión se borran o se anonimizan automáticamente a los 180 días.</li>
+      <li>Si eliminas tu cuenta, se borran tus datos personales. El historial de préstamos de la biblioteca se conserva, pero sin tu nombre ni ningún dato que te identifique.</li>
+    </ul>
+
+    <h2>6. Tus derechos</h2>
+    <p>Puedes conocer, actualizar y corregir tus datos desde <strong>Mi cuenta → Editar perfil</strong>, y puedes pedir que se eliminen desde <strong>Mi cuenta → Eliminar mi cuenta</strong> (para hacerlo no debes tener libros sin devolver). También puedes revocar tu autorización en cualquier momento eliminando tu cuenta. Estos derechos están reconocidos en la Ley 1581 de 2012.</p>
+
+    <h2>7. Menores de edad</h2>
+    <p>Si eres menor de 18 años, tu registro debe contar con la autorización de tu padre, madre o acudiente, según el procedimiento del colegio. Usamos tus datos únicamente para el servicio de la biblioteca.</p>
+
+    <h2>8. Cambios</h2>
+    <p>Si este aviso cambia, publicaremos aquí la nueva versión.</p>
+
+    <p style="margin-top:28px;"><a href="/" style="color:var(--forest-700); font-weight:600;">← Volver al catálogo</a></p>
+  </div>
+
+  <%- include('../partials/footer') %>
+</body>
+</html>

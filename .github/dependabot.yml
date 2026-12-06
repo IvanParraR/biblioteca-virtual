@@ -1,0 +1,21 @@
+# Dependabot abre solo, cada semana, pull requests con las actualizaciones de
+# dependencias (y avisos de seguridad). Cada una pasa por el CI antes de unirse.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Las actualizaciones menores y de parche llegan en un solo pull request.
+      menores-y-parches:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

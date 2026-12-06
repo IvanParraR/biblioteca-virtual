@@ -170,7 +170,12 @@ async function prepareDatabase() {
   console.log('✅ Conectado a MySQL:', process.env.DB_NAME || process.env.MYSQLDATABASE || 'biblioteca_virtual');
 
   if (process.env.RUN_MIGRATIONS !== 'false') {
-    await runMigrations(pool, { dir: path.join(__dirname, 'database', 'migrations') });
+    await runMigrations(pool, {
+      dir: path.join(__dirname, 'database', 'migrations'),
+      // Base nueva (sin tabla books): arma el esquema completo. Una base existente no se toca.
+      baselineDir: path.join(__dirname, 'database'),
+      includeSamples: process.env.SEED_SAMPLE_DATA === 'true',
+    });
   }
   await ensureInitialAdmin(pool);
 }

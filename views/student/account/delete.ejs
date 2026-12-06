@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<%- include('../../partials/head') %>
+<body>
+  <%- include('../../partials/nav-student') %>
+  <%- include('../../partials/nav-student-account') %>
+
+  <div class="container" style="padding-bottom:60px; max-width:520px;">
+    <% if (errorMsg && errorMsg.length) { %><div class="alert alert-error"><%= errorMsg[0] %></div><% } %>
+
+    <h1 style="margin-bottom:10px;">Eliminar mi cuenta</h1>
+    <p>Al eliminar tu cuenta:</p>
+    <ul style="margin:8px 0 16px 18px;">
+      <li>Se borran tu nombre, correo, teléfono, código y contraseña.</li>
+      <li>Se borran tu lista de espera y tus referencias guardadas.</li>
+      <li>Tu historial de préstamos pasados se conserva en la biblioteca, pero <strong>sin ningún dato que te identifique</strong>.</li>
+      <li><strong>No se puede deshacer.</strong> Si quieres volver, tendrás que crear una cuenta nueva.</li>
+    </ul>
+    <p class="field-hint" style="margin-bottom:16px;">Si tienes libros sin devolver, primero debes devolverlos.</p>
+
+    <form action="/mi-cuenta/eliminar" method="POST" class="form-card">
+      <div class="field" style="margin-bottom:14px;">
+        <label for="password">Tu contraseña, para confirmar que eres tú</label>
+        <input type="password" id="password" name="password" required autocomplete="current-password">
+      </div>
+      <div class="field checkbox-field" style="margin-bottom:18px;">
+        <input type="checkbox" id="confirm" name="confirm" required>
+        <label for="confirm" style="text-transform:none; font-weight:400;">Entiendo que mi cuenta se eliminará y que no se puede deshacer.</label>
+      </div>
+      <button type="submit" class="btn btn-block" style="background:var(--status-unavailable-fg); color:#fff;">Eliminar mi cuenta definitivamente</button>
+      <p style="text-align:center; margin-top:12px;"><a href="/mi-cuenta/editar" style="color:var(--ink-400);">Cancelar</a></p>
+    </form>
+  </div>
+
+  <%- include('../../partials/footer') %>
+</body>
+</html>

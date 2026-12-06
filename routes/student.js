@@ -7,6 +7,7 @@ const { requireStudent } = require('../middleware/studentAuth');
 const { requireModule } = require('../middleware/modules');
 
 router.get('/', studentController.home);
+router.get('/privacidad', studentController.privacy);
 router.get('/catalogo', studentController.catalog);
 router.get('/categorias', requireModule('categorias'), studentController.categories);
 router.get('/libro/:id', studentController.bookDetail);

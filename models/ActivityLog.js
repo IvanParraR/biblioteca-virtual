@@ -71,6 +71,7 @@ const ACTION_TYPES = {
   student_waitlist_joined: { label: 'Se anotó en la lista de espera de', entity_type: 'waitlist' },
   student_waitlist_left: { label: 'Salió de la lista de espera', entity_type: 'waitlist' },
   student_reference_deleted: { label: 'Eliminó una referencia guardada', entity_type: 'reference' },
+  student_account_deleted: { label: 'Eliminó su cuenta (estudiante)', entity_type: 'student' },
 };
 
 // Quién hizo la acción (columna actor_type).

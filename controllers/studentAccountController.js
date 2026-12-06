@@ -7,6 +7,7 @@ const SavedReference = require('../models/SavedReference');
 const { isPasswordValid, passwordHint } = require('../utils/passwordPolicy');
 const { isPhoneValid, isGradeValid, GRADES } = require('../utils/validators');
 const { logStudent } = require('../utils/auditLog');
+const ActivityLog = require('../models/ActivityLog');
 
 const SCHOOL_NAME = () => Settings.get().school_name;
 
@@ -94,6 +95,58 @@ exports.updateProfile = async (req, res) => {
     console.error(err);
     req.flash('error', 'No se pudo actualizar tu perfil.');
     res.redirect('/mi-cuenta/editar');
+  }
+};
+
+exports.showDelete = (req, res) => {
+  res.render('student/account/delete', {
+    pageTitle: 'Eliminar mi cuenta',
+    schoolName: SCHOOL_NAME(),
+  });
+};
+
+// El estudiante elimina su propia cuenta. Pide la contraseña (por si alguien
+// dejó la sesión abierta en un computador compartido) y una casilla de
+// confirmación. Ver Student.deleteAccount() para qué se borra y qué se anonimiza.
+exports.deleteAccount = async (req, res) => {
+  const { password, confirm } = req.body;
+  try {
+    if (!confirm) {
+      req.flash('error', 'Marca la casilla para confirmar que entiendes que no se puede deshacer.');
+      return res.redirect('/mi-cuenta/eliminar');
+    }
+    const student = await Student.findById(req.session.student.id);
+    if (!student || !(await Student.verifyPassword(student, password || ''))) {
+      req.flash('error', 'La contraseña no es correcta.');
+      return res.redirect('/mi-cuenta/eliminar');
+    }
+
+    const { mode } = await Student.deleteAccount(student.id);
+
+    // Sin nombre ni correo: la cuenta ya no existe.
+    await ActivityLog.log({
+      actorType: 'student',
+      adminUsername: '(cuenta eliminada)',
+      actionType: 'student_account_deleted',
+      details: mode === 'deleted'
+        ? 'Cuenta eliminada'
+        : 'Cuenta anonimizada: conserva el historial de préstamos sin datos personales',
+    });
+
+    // Sesión nueva y limpia (la anterior pertenecía a la cuenta eliminada).
+    req.session.regenerate((err) => {
+      if (err) console.error(err);
+      req.flash('success', 'Tu cuenta y tus datos personales se eliminaron. Gracias por usar la biblioteca.');
+      res.redirect('/');
+    });
+  } catch (err) {
+    if (err && err.code === 'ACTIVE_LOANS') {
+      req.flash('error', `No puedes eliminar tu cuenta mientras tengas ${err.count} préstamo(s) sin devolver. Devuélvelos primero.`);
+    } else {
+      console.error(err);
+      req.flash('error', 'No se pudo eliminar la cuenta. Inténtalo de nuevo.');
+    }
+    res.redirect('/mi-cuenta/eliminar');
   }
 };
 
