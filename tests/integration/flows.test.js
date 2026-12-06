@@ -38,7 +38,12 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  if (app) app.child.kill();
+  if (app) {
+    // Para diagnosticar un fallo en el CI: lo último que escribió la aplicación.
+    const lineas = app.getLog().split('\n');
+    console.log(`\n--- registro de la aplicación (últimas 80 líneas) ---\n${lineas.slice(-80).join('\n')}`);
+    app.child.kill();
+  }
   await pool.end();
 });
 

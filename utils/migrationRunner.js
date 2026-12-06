@@ -38,27 +38,41 @@ const ALREADY_APPLIED_ERRNO = new Set([
 ]);
 
 // Orden de armado de una base nueva (todos en database/). Se deduce de las
-// dependencias: un archivo que modifica o referencia una tabla va después del
-// que la crea (hay una prueba que lo comprueba). Cualquier migrate_*.sql nuevo
-// debe agregarse aquí.
+// dependencias: un archivo que modifica o referencia una tabla, o que coloca
+// una columna "AFTER otra", va después del que la crea (hay pruebas que lo
+// comprueban). Casos que obligan a este orden:
+//   - migrate_loan_extras crea loans.renewal_count y site_settings.loan_days_default
+//     (esta última va AFTER maintenance_mode, que ya viene en schema.sql);
+//   - migrate_max_active_loans pone una columna AFTER loan_days_default;
+//   - migrate_student_accounts pone una columna AFTER renewal_count.
+// Cualquier migrate_*.sql nuevo debe agregarse aquí.
 const BASELINE_FILES = [
   'schema.sql',
   'migrate_activity_log.sql',
   'migrate_login_lockouts.sql',
   'migrate_site_settings.sql',
   'migrate_general_info.sql',
-  'migrate_max_active_loans.sql',
   'migrate_categories.sql',
   'migrate_admin_permissions.sql',
   'migrate_admin_email.sql',
   'migrate_password_recovery.sql',
   'migrate_loans.sql',
-  'migrate_student_accounts.sql',
   'migrate_loan_extras.sql',
+  'migrate_max_active_loans.sql',
+  'migrate_student_accounts.sql',
   'migrate_saved_references.sql',
   'migrate_doaj_source.sql',
   'migrate_modules.sql',
 ];
+
+// Marca en schema_migrations mientras se arma el esquema base. Si el arranque se
+// interrumpe a la mitad (un error, un reinicio), la marca queda y el siguiente
+// arranque REPITE el esquema base en vez de dar la base por armada.
+const BASELINE_MARKER = 'baseline/__en_curso';
+// Al repetir sobre una base a medias, además de lo que ya se toleraba se acepta:
+// 1062 = fila repetida (datos iniciales que ya se insertaron),
+// 1826 = llave foránea con nombre repetido, 1091 = quitar algo que ya no está.
+const REPEAT_TOLERATED = [1062, 1826, 1091];
 
 // El nombre de la base lo define la conexión (DB_NAME), no el archivo.
 const SKIP_ALWAYS = /^\s*(USE\b|CREATE\s+DATABASE\b)/i;
@@ -138,12 +152,12 @@ function baselineStatements(file, sql, { includeSamples = false } = {}) {
   });
 }
 
-async function execStatements(conn, statements, file, logger) {
+async function execStatements(conn, statements, file, logger, alsoTolerate = []) {
   for (const statement of statements) {
     try {
       await conn.query(statement);
     } catch (err) {
-      if (ALREADY_APPLIED_ERRNO.has(err.errno)) {
+      if (ALREADY_APPLIED_ERRNO.has(err.errno) || alsoTolerate.includes(err.errno)) {
         logger.log(`   (ya existía, se omite: ${err.code})`);
         continue;
       }
@@ -178,18 +192,32 @@ async function runMigrations(pool, { dir, baselineDir, includeSamples = false, l
          applied_at  DATETIME DEFAULT CURRENT_TIMESTAMP
        ) ENGINE=InnoDB`
     );
-    if (baselineDir && !(await tableExists(conn, 'books'))) {
-      logger.log('🗄️  Base de datos nueva: creando el esquema completo...');
-      for (const file of BASELINE_FILES) {
-        const sql = fs.readFileSync(path.join(baselineDir, file), 'utf8');
-        await conn.query('SET NAMES utf8mb4');
-        await execStatements(conn, baselineStatements(file, sql, { includeSamples }), file, logger);
+    if (baselineDir) {
+      const [[mark]] = await conn.query('SELECT COUNT(*) AS n FROM schema_migrations WHERE name = ?', [BASELINE_MARKER]);
+      const interrupted = Number(mark.n) > 0;
+      if (interrupted || !(await tableExists(conn, 'books'))) {
+        logger.log(interrupted
+          ? '🗄️  La creación anterior del esquema quedó a medias: se repite desde el principio...'
+          : '🗄️  Base de datos nueva: creando el esquema completo...');
         await conn.query(
           'INSERT INTO schema_migrations (name, checksum) VALUES (?, ?) ON DUPLICATE KEY UPDATE checksum = VALUES(checksum)',
-          [`baseline/${file}`, checksum(sql)]
+          [BASELINE_MARKER, '-']
         );
+        // Una base nueva solo tolera filas repetidas de los datos iniciales; al repetir
+        // sobre una a medias, también lo que ya se hubiera creado.
+        const tolerated = interrupted ? REPEAT_TOLERATED : [1062];
+        for (const file of BASELINE_FILES) {
+          const sql = fs.readFileSync(path.join(baselineDir, file), 'utf8');
+          await conn.query('SET NAMES utf8mb4');
+          await execStatements(conn, baselineStatements(file, sql, { includeSamples }), file, logger, tolerated);
+          await conn.query(
+            'INSERT INTO schema_migrations (name, checksum) VALUES (?, ?) ON DUPLICATE KEY UPDATE checksum = VALUES(checksum)',
+            [`baseline/${file}`, checksum(sql)]
+          );
+        }
+        await conn.query('DELETE FROM schema_migrations WHERE name = ?', [BASELINE_MARKER]);
+        logger.log('🗄️  Esquema base creado.');
       }
-      logger.log('🗄️  Esquema base creado.');
     }
 
     const [rows] = await conn.query('SELECT name, checksum FROM schema_migrations');
@@ -226,5 +254,5 @@ async function runMigrations(pool, { dir, baselineDir, includeSamples = false, l
 
 module.exports = {
   runMigrations, listMigrationFiles, splitStatements, checksum, baselineStatements,
-  BASELINE_FILES, MIGRATION_NAME, ALREADY_APPLIED_ERRNO,
+  BASELINE_FILES, BASELINE_MARKER, MIGRATION_NAME, ALREADY_APPLIED_ERRNO,
 };
